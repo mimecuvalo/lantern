@@ -24,6 +24,9 @@ use winit::event_loop::{ControlFlow, EventLoop};
 use app::App;
 
 fn load_skin(path: &std::path::Path) -> Result<Skin> {
+    if let Some(i) = app::skins::index(Some(path)) {
+        return app::skins::builtin(i).context("a built-in skin is damaged");
+    }
     let bytes =
         std::fs::read(path).with_context(|| format!("could not read skin {}", path.display()))?;
     let skin = lantern_skin::parse(&bytes)
@@ -67,7 +70,11 @@ fn main() -> Result<()> {
                         .count(),
                     SheetId::COUNT
                 );
-                (Some(skin), Some(std::path::absolute(&path).unwrap_or(path)))
+                let remembered = match app::skins::index(Some(&path)) {
+                    Some(i) => app::skins::setting(i),
+                    None => Some(std::path::absolute(&path).unwrap_or(path)),
+                };
+                (Some(skin), remembered)
             }
             Err(e) => {
                 eprintln!("{e:#}\nusing the built-in skin");

@@ -37,8 +37,7 @@ pub enum EqfError {
 }
 
 fn db_from_byte(b: u8) -> f32 {
-    let value = 64.0 - f32::from(b.min(63));
-    (value - 1.0) * 24.0 / 63.0 - 12.0
+    db_from_value(64 - b.min(63))
 }
 
 fn byte_from_db(db: f32) -> u8 {
@@ -117,7 +116,16 @@ const BUILTIN: [(&str, [u8; 11]); 17] = [
     ("Techno", [45, 42, 33, 23, 24, 33, 45, 48, 48, 47, 33]),
 ];
 
+/// The 1..=64 scale has no middle step; presets mark a flat band with 33,
+/// which the linear mapping puts at +0.19 dB.
+const FLAT: u8 = 33;
+
+/// dB for slider value `v`. [`FLAT`] reads as exactly 0 dB, so a flat band
+/// in a preset sits where an untouched slider does, not a pixel above it.
 fn db_from_value(v: u8) -> f32 {
+    if v == FLAT {
+        return 0.0;
+    }
     (f32::from(v.clamp(1, 64)) - 1.0) * 24.0 / 63.0 - 12.0
 }
 
@@ -161,6 +169,8 @@ mod tests {
             assert!((a - b).abs() <= step / 2.0 + 1e-4, "{a} vs {b}");
         }
         assert!((read[0].preamp_db - preset.preamp_db).abs() <= step / 2.0 + 1e-4);
+        // 0 dB writes as the flat value and reads back exactly.
+        assert_eq!(read[0].band_gains_db[2], 0.0);
     }
 
     #[test]
@@ -189,6 +199,7 @@ mod tests {
         assert!(bass.band_gains_db[0] > 5.0, "{:?}", bass.band_gains_db);
         assert!(bass.band_gains_db[9] < -6.0, "{:?}", bass.band_gains_db);
         let classical = &presets[0];
-        assert!(classical.preamp_db.abs() < 0.5, "33 is about 0 dB");
+        assert_eq!(classical.preamp_db, 0.0, "33 is flat");
+        assert_eq!(classical.band_gains_db[0], 0.0);
     }
 }

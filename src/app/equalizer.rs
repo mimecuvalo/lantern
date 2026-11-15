@@ -18,6 +18,17 @@ impl App {
         }
     }
 
+    /// Load `preset`'s levels, and switch the EQ on: picking one means
+    /// wanting to hear it.
+    pub(super) fn apply_eq_preset(&mut self, preset: &lantern_audio::eqf::Preset) {
+        preset.apply_to(&mut self.eq);
+        self.eq.enabled = true;
+        if let Some(w) = self.widget_mut(PaneKind::Equalizer, eq_window::ON) {
+            w.active = true;
+        }
+        self.push_eq();
+    }
+
     fn push_eq(&self) {
         self.send(Command::SetEq(self.eq));
         self.request_redraw(PaneKind::Equalizer);

@@ -1,6 +1,6 @@
-//! Generates Lantern's own skins: `assets/default-skin.wsz`, the one built
-//! into the app — Night: stars, a moon, glass controls — and the other
-//! themes in `assets/skins/`, which Load Skin… opens like any other.
+//! Generates Lantern's own skins: `assets/default-skin.wsz`, the default —
+//! Night: stars, a moon, glass controls — and the other themes in
+//! `assets/skins/`. All are built into the app (`src/app/skins.rs`).
 //!
 //! Every pixel is drawn here, in code, so the art is original and can ship
 //! (Winamp's own `base-2.91` cannot; see `docs/legal.md`). Themes share the
@@ -68,8 +68,6 @@ enum Style {
     Temple,
     /// No stone: a dithered night sky, glass controls.
     Night,
-    /// Flat navy, a grid, glowing outlines.
-    Wireframe,
     /// Pure red and blue on black, for chromostereopsis: red floats in
     /// front of blue, so what is raised is red and what is pressed or quiet
     /// sinks into blue.
@@ -102,11 +100,9 @@ struct Theme {
     creatures: bool,
     /// Soft halos around lit things.
     glow: bool,
-    /// Every other row darkened, as on a CRT.
-    scanlines: bool,
 }
 
-const THEMES: [Theme; 8] = [
+const THEMES: [Theme; 7] = [
     // Open night sky: no stone at all; stars, a moon, glass controls. The
     // default, built in.
     Theme {
@@ -140,7 +136,6 @@ const THEMES: [Theme; 8] = [
         sparkles: true,
         creatures: true,
         glow: true,
-        scanlines: false,
     },
     // A cave: rim-lit brick, ferns and vines, things peeking.
     Theme {
@@ -174,7 +169,6 @@ const THEMES: [Theme; 8] = [
         sparkles: true,
         creatures: true,
         glow: true,
-        scanlines: false,
     },
     // A sunken temple: dressed stone panels, fluted pillars, a carved frieze.
     Theme {
@@ -208,41 +202,6 @@ const THEMES: [Theme; 8] = [
         sparkles: true,
         creatures: true,
         glow: true,
-        scanlines: false,
-    },
-    // A hologram schematic: grid, glowing outlines, corner brackets, scanlines.
-    Theme {
-        name: "wireframe",
-        style: Style::Wireframe,
-        mood: Mood::Plain,
-        palette: Palette {
-            void: [2, 6, 16],
-            s0: [4, 10, 26],
-            s1: [8, 18, 42],
-            s2: [12, 30, 64],
-            s3: [20, 50, 100],
-            s4: [40, 100, 170],
-            rim: [60, 200, 255],
-            rim_hi: [160, 240, 255],
-            moss0: [8, 52, 62],
-            moss1: [18, 110, 112],
-            moss2: [56, 226, 206],
-            cyan: [96, 232, 255],
-            cyan1: [40, 150, 204],
-            cyan2: [20, 80, 124],
-            cyan3: [10, 36, 62],
-            pink: [255, 120, 200],
-            pink1: [150, 52, 120],
-            amber: [255, 214, 96],
-            amber1: [160, 110, 34],
-            spark: [255, 236, 120],
-            white: [230, 246, 255],
-        },
-        flora: false,
-        sparkles: false,
-        creatures: false,
-        glow: true,
-        scanlines: true,
     },
     // Night, with aurora curtains over snow-capped peaks; an owl; teal glass.
     Theme {
@@ -276,7 +235,6 @@ const THEMES: [Theme; 8] = [
         sparkles: true,
         creatures: true,
         glow: true,
-        scanlines: false,
     },
     // Night falling: indigo over a magenta horizon, hills, a setting sun; a fox.
     Theme {
@@ -310,7 +268,6 @@ const THEMES: [Theme; 8] = [
         sparkles: true,
         creatures: true,
         glow: true,
-        scanlines: false,
     },
     // A summer night: tall grass, a swarm of fireflies, a firefly jar; a field mouse.
     Theme {
@@ -344,7 +301,6 @@ const THEMES: [Theme; 8] = [
         sparkles: true,
         creatures: true,
         glow: true,
-        scanlines: false,
     },
     // Chromostereopsis: red line-work standing off black, and blue rays
     // far behind it, bursting from the lantern; pressed buttons, cut EQ
@@ -381,7 +337,6 @@ const THEMES: [Theme; 8] = [
         sparkles: false,
         creatures: false,
         glow: false,
-        scanlines: false,
     },
 ];
 
@@ -547,7 +502,6 @@ impl Canvas {
             Style::Bricks => self.bricks(x, y, w, h, seed),
             Style::Temple => self.ashlar(x, y, w, h, seed),
             Style::Night => self.sky(x, y, w, h, seed),
-            Style::Wireframe => self.grid(x, y, w, h),
             Style::Chroma => self.fill(x, y, w, h, pal().void),
         }
     }
@@ -683,26 +637,6 @@ impl Canvas {
         }
     }
 
-    /// A schematic: flat navy with a faint grid, brighter every fourth line.
-    fn grid(&mut self, x: i32, y: i32, w: i32, h: i32) {
-        let p = pal();
-        for yy in y..y + h {
-            for xx in x..x + w {
-                let (lx, ly) = (xx - x, yy - y);
-                let major = lx.rem_euclid(32) == 0 || ly.rem_euclid(32) == 0;
-                let minor = lx.rem_euclid(8) == 0 || ly.rem_euclid(8) == 0;
-                let c = if major {
-                    p.s2
-                } else if minor && (lx + ly).rem_euclid(2) == 0 {
-                    p.s1
-                } else {
-                    p.s0
-                };
-                self.px(xx, yy, c);
-            }
-        }
-    }
-
     /// Ink-blue stone blocks with mortar, specks, and rim light along the
     /// top of some — where they catch the glow.
     fn bricks(&mut self, x: i32, y: i32, w: i32, h: i32, seed: u32) {
@@ -760,11 +694,6 @@ impl Canvas {
                 }
                 return;
             }
-            Style::Wireframe => {
-                self.frame(x - 1, y - 1, w + 2, h + 2, p.cyan2, p.cyan2);
-                self.brackets(x - 1, y - 1, w + 2, h + 2, p.cyan1);
-                return;
-            }
             Style::Chroma => {
                 self.frame(x - 1, y - 1, w + 2, h + 2, p.rim, p.rim);
                 return;
@@ -774,22 +703,6 @@ impl Canvas {
         self.frame(x - 1, y - 1, w + 2, h + 2, pal().s0, pal().s4);
         for xx in x..x + w {
             self.px(xx, y + h, mix(pal().rim, pal().s2, 0.45));
-        }
-    }
-
-    /// L-shaped marks on a rectangle's corners.
-    fn brackets(&mut self, x: i32, y: i32, w: i32, h: i32, c: C) {
-        let arm = 3.min(w / 2).min(h / 2);
-        for k in 0..arm {
-            for (cx, cy, dx, dy) in [
-                (x, y, 1, 1),
-                (x + w - 1, y, -1, 1),
-                (x, y + h - 1, 1, -1),
-                (x + w - 1, y + h - 1, -1, -1),
-            ] {
-                self.px(cx + k * dx, cy, c);
-                self.px(cx, cy + k * dy, c);
-            }
         }
     }
 
@@ -812,17 +725,6 @@ impl Canvas {
                     self.px(cx, cy, p.void);
                 }
                 self.fill(x + 1, y + 1, w - 2, 1, mix(face, p.rim_hi, 0.4));
-                return;
-            }
-            Style::Wireframe => {
-                let (face, edge) = if pressed {
-                    (p.cyan3, p.cyan)
-                } else {
-                    (p.s0, p.cyan2)
-                };
-                self.fill(x, y, w, h, face);
-                self.frame(x, y, w, h, edge, edge);
-                self.brackets(x, y, w, h, if pressed { p.white } else { p.cyan1 });
                 return;
             }
             Style::Temple => {
@@ -1199,10 +1101,7 @@ fn menu_button(c: &mut Canvas, x: i32, y: i32, top: &str, bottom: &str, pressed:
 
 /// Whether controls sit in carved beds and grooves. The open sky's float.
 fn beds() -> bool {
-    matches!(
-        theme().style,
-        Style::Bricks | Style::Temple | Style::Wireframe
-    )
+    matches!(theme().style, Style::Bricks | Style::Temple)
 }
 
 fn main_bmp() -> Canvas {
@@ -1351,7 +1250,7 @@ fn creatures(c: &mut Canvas) {
     );
 
     // Something lives in the wall — where there is a wall.
-    if matches!(theme().style, Style::Night | Style::Wireframe) {
+    if theme().style == Style::Night {
         return;
     }
     c.art(
@@ -1431,14 +1330,6 @@ fn style_decor(c: &mut Canvas, w: i32, h: i32, main: bool) {
             }
         }
         Style::Chroma => chroma_frame(c, w, h, main),
-        Style::Wireframe => {
-            c.brackets(0, 0, w, h, p.cyan);
-            // A ruler along the floor.
-            for x in (2..w - 2).step_by(4) {
-                let tall = if x % 16 == 2 { 3 } else { 1 };
-                c.fill(x, h - 2 - tall, 1, tall, p.cyan2);
-            }
-        }
     }
 }
 
@@ -1724,10 +1615,7 @@ fn stack_seam(c: &mut Canvas, w: i32, h: i32) {
 }
 
 fn vignette(c: &mut Canvas, w: i32, h: i32) {
-    if matches!(
-        theme().style,
-        Style::Wireframe | Style::Temple | Style::Chroma
-    ) {
+    if matches!(theme().style, Style::Temple | Style::Chroma) {
         return;
     }
     // Inside the window's edge: the border keeps its colour, as the title
@@ -3200,16 +3088,6 @@ fn pledit() -> String {
     )
 }
 
-/// Darken every other row, as on a CRT.
-fn scanlines(c: &mut Canvas) {
-    let (w, h) = (c.0.width() as i32, c.0.height() as i32);
-    for y in (1..h).step_by(2) {
-        for x in 0..w {
-            c.tint(x, y, [0, 0, 0], 0.3);
-        }
-    }
-}
-
 /// Writes every theme: the first, the default, to `assets/default-skin.wsz`,
 /// built into the app; the rest to `assets/skins/`. Then the generic window
 /// the parser falls back on, to `assets/fallback/`.
@@ -3262,10 +3140,6 @@ fn write_skin(out: &std::path::Path) -> anyhow::Result<()> {
             SheetId::Gen => gen_bmp(),
             SheetId::GenEx => genex_bmp(),
         };
-        let mut canvas = canvas;
-        if theme().scanlines {
-            scanlines(&mut canvas);
-        }
         let name = match id {
             SheetId::Numbers => "nums_ex.bmp".to_string(),
             _ => format!("{}.bmp", id.base_name()),

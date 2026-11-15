@@ -40,9 +40,9 @@ cargo run --release -- --skin path/to/skin.wsz    # choose a skin
 ```
 
 **Skins.** Lantern comes with its own skins, original artwork drawn in code
-(see [`docs/legal.md`](docs/legal.md)): Night, built in, and more in
-`assets/skins/` — Aurora, Dusk, Fireflies, Cave, Temple, Wireframe, Chroma. It loads any
-classic Winamp skin too: Get More Skins… in the menu opens
+(see [`docs/legal.md`](docs/legal.md)), all built in and picked from the
+Skins menu: Night, the default, then Fireflies, Aurora, Dusk, Cave, Temple and
+Chroma. It loads any classic Winamp skin too: Get More Skins… in the menu opens
 [skins.webamp.org](https://skins.webamp.org/). Pass a skin with `--skin`, or load one at runtime from the main menu.
 
 **Using it.** It behaves like Winamp 2:

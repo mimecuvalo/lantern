@@ -12,6 +12,24 @@ the project, kept here because the git history itself was then cleared.
 
 ### Added
 
+- **Lantern's skins built in**: all seven — Night, Fireflies, Aurora, Dusk,
+  Cave, Temple and Chroma — are compiled into the app, so every copy has
+  them, and a **Skins** submenu (main menu and File menu) switches between
+  them, alongside Load Skin… and Get More Skins…. It replaces Default Skin.
+- **The volume slider is the system volume**, as Winamp's drove the Windows
+  mixer: moving it moves the Sound menu's, and the volume keys or the Sound
+  menu move it. An output with no volume of its own (some HDMI and USB
+  devices) falls back to Lantern's own gain.
+- **The mini player's title in a tooltip**: resting the pointer on the
+  shaded main window for half a second shows the current track's title,
+  which the strip has no room for, just below it in the skin's playlist
+  colours and font, a small chevron pointing up at the pointer (down, when
+  there is only room above). It is Lantern's own small window rather than
+  AppKit's tooltip, so it shows sooner, and also while Lantern is in the
+  background. It keeps out of the way over the strip's buttons and seek
+  bar, and while the window is being dragged.
+- **Picking an EQ preset switches the EQ on**, built-in or loaded from a
+  file.
 - **Chroma**, a skin built on chromostereopsis: pure red and pure blue on
   black, so the red seems to float in front of the blue. The frame and the
   controls are red line-work; behind them a blue sunburst of rays and rings
@@ -179,8 +197,24 @@ the project, kept here because the git history itself was then cleared.
   one's larger shadow fell across its neighbour's top edge, half-hiding it
   as focus moved.
 
+### Removed
+
+- **The Wireframe skin.** Its art is gone from the generator, and
+  `assets/skins/lantern-wireframe.wsz` with it.
+
 ### Fixed
 
+- **A flat EQ band in a preset sits where an untouched one does.** Presets
+  store a flat band as 33 on a 1..=64 scale with no middle step, which read
+  as +0.19 dB and put the thumb a pixel above an untouched slider's; 33 now
+  reads as exactly 0 dB.
+- **Trackpad scrolling no longer sticks** in the playlist, the media library
+  and Jump to File. Each small scroll was rounded to rows on its own, so a
+  slow scroll dropped every delta under half a row and then lurched; the
+  remainder now carries over.
+- **Typographic quotes and dashes show in the bitmap font**: "let’s" read
+  "let s" in the marquee and the shaded windows. ‘ ’ and “ ” borrow the
+  straight quotes, and – — the hyphen.
 - Windows closed in their mini (windowshade) mode reopen where they were.
   Each was rebuilt full size and then rolled up while still hidden, and a
   hidden macOS window shrinks towards its bottom edge, so it reopened as

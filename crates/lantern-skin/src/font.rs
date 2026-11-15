@@ -50,7 +50,9 @@ pub fn cell(c: char) -> (u8, u8) {
         return (0, c.to_ascii_lowercase() as u8 - b'a');
     }
     match c {
-        '"' => (0, 26),
+        // Typographic quotes borrow the straight ones: titles are full of
+        // "let’s".
+        '"' | '\u{201C}' | '\u{201D}' | '\u{201E}' | '\u{2033}' => (0, 26),
         '@' => (0, 27),
         ' ' => SPACE,
         '0'..='9' => (1, c as u8 - b'0'),
@@ -59,8 +61,10 @@ pub fn cell(c: char) -> (u8, u8) {
         ':' => (1, 12),
         '(' => (1, 13),
         ')' => (1, 14),
-        '-' => (1, 15),
-        '\'' => (1, 16),
+        '-' | '\u{2010}' | '\u{2013}' | '\u{2014}' | '\u{2212}' => (1, 15),
+        '\'' | '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{2032}' | '\u{02BC}' | '`' | '´' => {
+            (1, 16)
+        }
         '!' => (1, 17),
         '_' => (1, 18),
         '+' => (1, 19),
@@ -94,6 +98,13 @@ mod tests {
         assert_eq!(cell('a'), (0, 0));
         assert_eq!(cell('Z'), cell('z'));
         assert_eq!(cell('Ä'), cell('ä'));
+    }
+
+    #[test]
+    fn typographic_punctuation_borrows_ascii() {
+        assert_eq!(cell('\u{2019}'), cell('\''));
+        assert_eq!(cell('\u{201C}'), cell('"'));
+        assert_eq!(cell('\u{2014}'), cell('-'));
     }
 
     #[test]

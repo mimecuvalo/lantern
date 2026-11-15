@@ -70,11 +70,13 @@ src/
   platform/macos.rs             — region mask, menus, media keys, sRGB windows,
                                   clipboard
   platform/apple_music.rs       — the Apple Music library via iTunesLibrary
+  platform/system_volume.rs     — the volume slider as the system volume (CoreAudio)
 assets/
   default-skin.wsz              — the built-in skin (Night): original art, generated
                                   by `cargo run -p lantern-skin --example
                                   make_default_skin`; regenerate, don't edit
-  skins/lantern-*.wsz           — the generator's other themes, committed too
+  skins/lantern-*.wsz           — the generator's other themes, committed too;
+                                  all built into the app (src/app/skins.rs)
   fallback/gen.bmp, genex.bmp   — the generic window (media library) frame for
                                   skins without one, base-skin style; original
                                   art from the same generator, built into the

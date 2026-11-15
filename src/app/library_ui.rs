@@ -1367,13 +1367,7 @@ impl App {
         let scale = self
             .pane(PaneKind::Library)
             .map_or(1.0, |p| p.window.scale_factor());
-        let (dx, dy) = match delta {
-            MouseScrollDelta::LineDelta(x, y) => (-x * 3.0 * ROW_HEIGHT as f32, -y * 3.0),
-            MouseScrollDelta::PixelDelta(p) => (
-                -(p.x / scale) as f32,
-                -(p.y / scale / f64::from(ROW_HEIGHT)) as f32,
-            ),
-        };
+        let (dx, dy) = self.wheel.steps(delta, f64::from(ROW_HEIGHT), 1.0, scale);
         let cursor = self.pane(PaneKind::Library).and_then(|p| p.input.cursor);
         let over_tree = cursor.is_some_and(|(x, _)| x < l.tree_scroll.x + ARROW as i32);
         // Over a filter pane, or its scrollbar: that pane.
@@ -1386,8 +1380,7 @@ impl App {
         });
         let filter_shown = self.filter_visible();
         let ui = &mut self.lib_ui;
-        let by =
-            |at: usize, d: f32, max: usize| ((at as f32 + d).round().max(0.0) as usize).min(max);
+        let by = |at: usize, d: i64, max: usize| ((at as i64 + d).max(0) as usize).min(max);
         if let Some(p) = over_pane {
             let lines = ui.filter_rows[p].len() + 1;
             ui.filter_scroll[p] = by(ui.filter_scroll[p], dy, lines.saturating_sub(filter_shown));

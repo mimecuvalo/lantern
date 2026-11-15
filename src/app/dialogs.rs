@@ -170,10 +170,10 @@ impl App {
         );
     }
 
-    /// Back to the built-in skin.
-    pub(crate) fn use_default_skin(&mut self) {
-        if let Some(skin) = super::default_skin() {
-            self.apply_skin(skin, None);
+    /// One of Lantern's own skins; 0 is the default, Night.
+    pub(crate) fn use_builtin_skin(&mut self, i: usize) {
+        if let Some(skin) = super::skins::builtin(i) {
+            self.apply_skin(skin, super::skins::setting(i));
         }
     }
 
@@ -190,8 +190,8 @@ impl App {
         }
     }
 
-    /// `path` is where it came from, remembered for next time; `None` for
-    /// the built-in skin.
+    /// `path` is where it came from, remembered for next time: a file, a
+    /// built-in skin's setting, or `None` for the default.
     fn apply_skin(&mut self, skin: lantern_skin::Skin, path: Option<PathBuf>) {
         if let Some(font) = TextFont::load(&skin.playlist_style.font) {
             self.font = Some(font);

@@ -22,9 +22,12 @@ mod menus;
 mod player;
 mod playlist;
 pub mod settings;
+pub mod skins;
 mod snap;
 mod tags;
 mod text_edit;
+mod tooltip;
+mod wheel;
 
 use std::num::NonZeroU32;
 use std::path::PathBuf;
@@ -100,6 +103,10 @@ pub struct App {
     queued: Option<usize>,
     /// First row in view.
     pl_scroll: usize,
+    /// Scrolling carried over between wheel events, in every window.
+    wheel: wheel::Wheel,
+    /// The mini player's title tooltip.
+    tooltip: tooltip::Tooltip,
     /// For double-click detection: when, and on which row.
     pl_last_click: Option<(Instant, usize)>,
     /// While resizing: the grip's offset from the window's corner.
@@ -193,14 +200,9 @@ pub struct App {
     last_save_check: Instant,
 }
 
-/// The built-in skin, also called Lantern: original artwork, drawn in code by
-/// `crates/lantern-skin/examples/make_default_skin.rs` and built in.
-const DEFAULT_SKIN: &[u8] = include_bytes!("../../assets/default-skin.wsz");
-
+/// The built-in default skin, Night; see [`skins`].
 pub fn default_skin() -> Option<Skin> {
-    lantern_skin::parse(DEFAULT_SKIN)
-        .inspect_err(|e| eprintln!("the built-in skin is damaged: {e}"))
-        .ok()
+    skins::builtin(0)
 }
 
 impl App {
@@ -228,6 +230,8 @@ impl App {
             playlist: Playlist::default(),
             queued: None,
             pl_scroll: 0,
+            wheel: wheel::Wheel::default(),
+            tooltip: tooltip::Tooltip::default(),
             pl_last_click: None,
             pl_resize: None,
             pl_menu: None,
@@ -1011,6 +1015,15 @@ impl App {
         })
     }
 
+    /// The soonest anything but painting needs the loop awake.
+    fn wake_due(&self, now: Instant) -> Option<Instant> {
+        let tooltip = self.tooltip_due(now);
+        match (self.library_repeat_due(), tooltip) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
+    }
+
     fn dragging(&self, kind: PaneKind, id: WidgetId) -> bool {
         self.pane(kind).is_some_and(|p| p.input.active == Some(id))
     }
@@ -1128,7 +1141,13 @@ impl ApplicationHandler for App {
             Ok(mut engine) => {
                 self.analyzer = engine.take_tap().map(Analyzer::new);
                 self.engine = Some(engine);
-                self.set_volume(self.volume);
+                #[cfg(target_os = "macos")]
+                if let Some(proxy) = self.proxy.clone() {
+                    crate::platform::system_volume::watch(move || {
+                        let _ = proxy.send_event(());
+                    });
+                }
+                self.adopt_system_volume();
                 self.send(Command::SetBalance(self.balance));
                 self.send(Command::SetEq(self.eq));
                 // Winamp plays files it is launched with.
@@ -1159,11 +1178,15 @@ impl ApplicationHandler for App {
         self.poll_library();
         self.repeat_library_scroll(now);
         self.service_media();
+        #[cfg(target_os = "macos")]
+        self.service_system_volume();
+        self.service_tooltip(event_loop, now);
         self.autosave(now);
         let Some(interval) = self.next_frame() else {
             self.next_frame_at = None;
-            // A held scrollbar wakes the loop to repeat, even when stopped.
-            match self.library_repeat_due() {
+            // A held scrollbar wakes the loop to repeat, even when stopped;
+            // the mini player, to watch for the pointer resting on it.
+            match self.wake_due(now) {
                 Some(at) => event_loop.set_control_flow(ControlFlow::WaitUntil(at)),
                 None => event_loop.set_control_flow(ControlFlow::Wait),
             }
@@ -1182,7 +1205,7 @@ impl ApplicationHandler for App {
             self.next_frame_at = Some(now + interval);
         }
         if let Some(at) = self.next_frame_at {
-            let at = self.library_repeat_due().map_or(at, |r| r.min(at));
+            let at = self.wake_due(now).map_or(at, |r| r.min(at));
             event_loop.set_control_flow(ControlFlow::WaitUntil(at));
         }
     }
@@ -1305,7 +1328,10 @@ impl ApplicationHandler for App {
                 button: MouseButton::Left,
                 ..
             } => match state {
-                ElementState::Pressed => self.press(kind),
+                ElementState::Pressed => {
+                    self.dismiss_tooltip();
+                    self.press(kind);
+                }
                 ElementState::Released => self.release(kind),
             },
 

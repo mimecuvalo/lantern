@@ -8,3 +8,5 @@
 pub mod apple_music;
 #[cfg(target_os = "macos")]
 pub mod macos;
+#[cfg(target_os = "macos")]
+pub mod system_volume;

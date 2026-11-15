@@ -143,6 +143,47 @@ fn ns_view(window: &Window) -> Option<&AnyObject> {
     Some(unsafe { appkit.ns_view.cast().as_ref() })
 }
 
+/// The window's NSWindow.
+fn ns_window(window: &Window) -> Option<Retained<AnyObject>> {
+    let view = ns_view(window)?;
+    // SAFETY: `-[NSView window]` returns the view's NSWindow, or nil.
+    unsafe { msg_send![view, window] }
+}
+
+/// Bring `window` to the front without making it key or activating
+/// Lantern: for the tooltip, which shows over whatever app is in front.
+pub fn order_front_quietly(window: &Window) {
+    if let Some(w) = ns_window(window) {
+        // SAFETY: NSWindow's documented `orderFrontRegardless`.
+        unsafe {
+            let _: () = msg_send![&*w, orderFrontRegardless];
+        }
+    }
+}
+
+/// Take `window` off screen.
+pub fn order_out(window: &Window) {
+    if let Some(w) = ns_window(window) {
+        // SAFETY: NSWindow's documented `orderOut:`, which takes a sender.
+        unsafe {
+            let _: () = msg_send![&*w, orderOut: Option::<&AnyObject>::None];
+        }
+    }
+}
+
+/// Let clicks fall through `window` to what is under it, and keep it out of
+/// the Window menu: a tooltip is never a window anyone works in.
+pub fn make_passive(window: &Window) {
+    if let Some(w) = ns_window(window) {
+        // SAFETY: NSWindow's documented `setIgnoresMouseEvents:` and
+        // `setExcludedFromWindowsMenu:`, each taking a BOOL.
+        unsafe {
+            let _: () = msg_send![&*w, setIgnoresMouseEvents: true];
+            let _: () = msg_send![&*w, setExcludedFromWindowsMenu: true];
+        }
+    }
+}
+
 /// Show `menu` as a context menu at the pointer, over `window`. Blocks until
 /// it closes; the choice, if any, arrives on `muda::MenuEvent::receiver()`.
 pub fn popup_menu(window: &Window, menu: &muda::Menu) {

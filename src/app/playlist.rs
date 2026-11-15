@@ -283,13 +283,20 @@ impl App {
     pub(super) fn current_track_text(&self, info: Option<&TrackInfo>) -> Option<String> {
         let i = self.playlist.current()?;
         let e = self.playlist.get(i)?;
-        let title = e
-            .title
-            .clone()
-            .or_else(|| info.map(|i| i.title.clone()))
-            .unwrap_or_else(|| e.display_title());
+        let title = self.current_title(info)?;
         let duration = e.duration.or(info.and_then(|i| i.duration_secs));
         Some(crate::ui::marquee::track_text(i + 1, &title, duration))
+    }
+
+    /// The current entry's title, as the playlist shows it.
+    pub(super) fn current_title(&self, info: Option<&TrackInfo>) -> Option<String> {
+        let e = self.playlist.get(self.playlist.current()?)?;
+        Some(
+            e.title
+                .clone()
+                .or_else(|| info.map(|i| i.title.clone()))
+                .unwrap_or_else(|| e.display_title()),
+        )
     }
 
     // -- The window -------------------------------------------------------------
@@ -613,15 +620,10 @@ impl App {
     }
 
     pub(super) fn wheel_playlist(&mut self, delta: MouseScrollDelta) {
-        let lines = match delta {
-            MouseScrollDelta::LineDelta(_, y) => -y.round() as i64 * 3,
-            MouseScrollDelta::PixelDelta(p) => -(p.y
-                / f64::from(ROW_HEIGHT)
-                / self
-                    .pane(PaneKind::Playlist)
-                    .map_or(1.0, |p| p.window.scale_factor()))
-            .round() as i64,
-        };
+        let scale = self
+            .pane(PaneKind::Playlist)
+            .map_or(1.0, |p| p.window.scale_factor());
+        let (_, lines) = self.wheel.steps(delta, f64::from(ROW_HEIGHT), 1.0, scale);
         let first = (self.pl_scroll as i64 + lines).max(0) as usize;
         self.scroll_to(first);
     }

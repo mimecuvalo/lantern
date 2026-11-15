@@ -289,10 +289,10 @@ impl App {
     }
 
     pub(super) fn wheel_jump(&mut self, delta: MouseScrollDelta) {
-        let lines = match delta {
-            MouseScrollDelta::LineDelta(_, y) => -y.round() as i64 * 3,
-            MouseScrollDelta::PixelDelta(p) => -(p.y / f64::from(ROW_HEIGHT)).round() as i64,
-        };
+        let scale = self
+            .pane(PaneKind::Jump)
+            .map_or(1.0, |p| p.window.scale_factor());
+        let (_, lines) = self.wheel.steps(delta, f64::from(ROW_HEIGHT), 1.0, scale);
         let max = self.jump_matches().len().saturating_sub(visible_rows());
         self.jump.scroll = ((self.jump.scroll as i64 + lines).max(0) as usize).min(max);
         self.request_redraw(PaneKind::Jump);

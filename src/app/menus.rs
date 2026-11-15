@@ -54,6 +54,8 @@ fn open_url(url: &str) {
 
 /// Menu ids for the stock EQ presets: this, then the preset's index.
 const BUILTIN_PRESET: &str = "eq_builtin:";
+/// Menu ids for Lantern's own skins: this, then the skin's index.
+const BUILTIN_SKIN: &str = "skin_builtin:";
 /// Menu ids for no longer watching a folder: this, then the folder.
 const UNWATCH: &str = "lib_unwatch:";
 /// Menu ids for rating the selected tracks: this, then the stars.
@@ -92,6 +94,27 @@ fn sep() -> PredefinedMenuItem {
 }
 
 impl App {
+    /// Lantern's own skins, then loading others. With `checks`, the skin in
+    /// use is ticked; the menu bar, built once, goes without.
+    fn skins_menu(&self, checks: bool) -> muda::Result<Submenu> {
+        let current = super::skins::index(self.skin_path.as_deref());
+        let menu = Submenu::new("Skins", true);
+        for (i, (name, _)) in super::skins::BUILTIN.iter().enumerate() {
+            let id = format!("{BUILTIN_SKIN}{i}");
+            if checks {
+                menu.append(&check(&id, name, current == Some(i)))?;
+            } else {
+                menu.append(&item(&id, name))?;
+            }
+        }
+        menu.append_items(&[
+            &sep(),
+            &item("load_skin", "Load Skin…"),
+            &item("get_skins", "Get More Skins…"),
+        ])?;
+        Ok(menu)
+    }
+
     fn widget_on(&self, id: crate::ui::WidgetId) -> bool {
         self.pane(PaneKind::Main)
             .and_then(|p| p.widgets.iter().find(|w| w.id == id))
@@ -107,9 +130,7 @@ impl App {
                     &item("play_folder", "Play Folder…"),
                     &item("file_info", "View File Info…"),
                     &sep(),
-                    &item("load_skin", "Load Skin…"),
-                    &item("default_skin", "Default Skin"),
-                    &item("get_skins", "Get More Skins…"),
+                    &self.skins_menu(true)?,
                     &sep(),
                 ])?;
                 let playback = Submenu::with_items(
@@ -310,10 +331,12 @@ impl App {
                 .ok()
                 .and_then(|i: usize| eqf::builtin().get(i).cloned());
             if let Some(preset) = preset {
-                preset.apply_to(&mut self.eq);
-                self.send(Command::SetEq(self.eq));
-                self.request_redraw(PaneKind::Equalizer);
+                self.apply_eq_preset(&preset);
             }
+            return;
+        }
+        if let Some(i) = id.strip_prefix(BUILTIN_SKIN).and_then(|i| i.parse().ok()) {
+            self.use_builtin_skin(i);
             return;
         }
         if let Some(folder) = id.strip_prefix(UNWATCH) {
@@ -345,7 +368,6 @@ impl App {
                 |app, dir| app.play_paths([dir]),
             ),
             "load_skin" => self.load_skin_dialog(),
-            "default_skin" => self.use_default_skin(),
             "get_skins" => open_url(SKIN_MUSEUM),
             "prev" => self.skip(false),
             "next" => self.skip(true),
@@ -476,8 +498,7 @@ impl App {
         // A library holds many; a single-preset file, one. Without a picker
         // yet, a library loads its first.
         if let Some(preset) = presets.first() {
-            preset.apply_to(&mut self.eq);
-            self.send(Command::SetEq(self.eq));
+            self.apply_eq_preset(preset);
         }
     }
 
@@ -540,9 +561,7 @@ impl App {
                     &item("load_list", "Load Playlist…"),
                     &item("save_list", "Save Playlist…"),
                     &sep(),
-                    &item("load_skin", "Load Skin…"),
-                    &item("default_skin", "Default Skin"),
-                    &item("get_skins", "Get More Skins…"),
+                    &self.skins_menu(false)?,
                 ],
             )?;
             let aot = CheckMenuItem::with_id(

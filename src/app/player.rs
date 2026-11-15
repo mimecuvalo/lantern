@@ -151,11 +151,52 @@ impl App {
         }
     }
 
+    /// The volume slider is the system's output volume, as Winamp's was the
+    /// wave-out mixer's; Lantern's own gain stays at full. An output with no
+    /// volume of its own gets Lantern's gain instead.
     pub(super) fn set_volume(&mut self, volume: f32) {
         self.volume = volume.clamp(0.0, 1.0);
-        self.send(Command::SetVolume(self.volume));
+        #[cfg(target_os = "macos")]
+        let system = crate::platform::system_volume::set_volume(self.volume);
+        #[cfg(not(target_os = "macos"))]
+        let system = false;
+        self.send(Command::SetVolume(if system { 1.0 } else { self.volume }));
         // The shaded EQ shows volume too.
         self.request_redraw(PaneKind::Equalizer);
+    }
+
+    /// Take the system volume as Lantern's: at start, and whenever it, or
+    /// the output device, changes. Lantern's own gain covers an output with
+    /// no volume.
+    pub(super) fn adopt_system_volume(&mut self) {
+        #[cfg(target_os = "macos")]
+        let system = crate::platform::system_volume::get_volume();
+        #[cfg(not(target_os = "macos"))]
+        let system: Option<f32> = None;
+        match system {
+            Some(v) => {
+                self.volume = v;
+                self.send(Command::SetVolume(1.0));
+            }
+            None => self.send(Command::SetVolume(self.volume)),
+        }
+        self.request_redraw(PaneKind::Main);
+        self.request_redraw(PaneKind::Equalizer);
+    }
+
+    /// Follow the system volume when it changes outside Lantern — the
+    /// volume keys, the Sound menu. A drag in progress keeps its own value
+    /// rather than snapping to the device's steps under the pointer.
+    #[cfg(target_os = "macos")]
+    pub(super) fn service_system_volume(&mut self) {
+        if !crate::platform::system_volume::changed() {
+            return;
+        }
+        let dragging = self.dragging(PaneKind::Main, layout::VOLUME)
+            || self.dragging(PaneKind::Equalizer, crate::ui::eq_window::SHADE_VOLUME);
+        if !dragging {
+            self.adopt_system_volume();
+        }
     }
 
     pub(super) fn set_balance(&mut self, balance: f32) {

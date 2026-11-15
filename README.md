@@ -10,6 +10,10 @@ A native, Winamp 2.x-compatible music player for macOS, written in Rust.
 > and remembers its state, but there is no packaged app yet — you build and run
 > it from source.
 
+<p align="center">
+  <img src="docs/screenshot.png" width="275" alt="Lantern's main window, equalizer and playlist stacked, in its built-in Night skin, playing a Sleater-Kinney track">
+</p>
+
 ## Why
 
 macOS lacks a good local music player. IINA and VLC are video players wearing a

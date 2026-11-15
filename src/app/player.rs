@@ -91,6 +91,7 @@ impl App {
             match event {
                 Event::Opened(info) | Event::Advanced(info) => {
                     self.track_started(&info);
+                    self.auto_load_eq(&info);
                     // A cue sheet's later tracks are the same file: count
                     // the file once, from its start.
                     if info.start_secs < 1e-3 {

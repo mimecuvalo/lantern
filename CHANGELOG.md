@@ -30,6 +30,16 @@ the project, kept here because the git history itself was then cleared.
   bar, and while the window is being dragged.
 - **Picking an EQ preset switches the EQ on**, built-in or loaded from a
   file.
+- **The EQ's Auto button works**, as Winamp's did: each track can have its
+  own preset, loaded as it starts. Presets → Save → *Auto-load Preset for
+  This Track* saves the levels for the playing track (a cue sheet's tracks
+  each get their own) and switches Auto on. A track without a preset gets
+  the Default (Presets → Save → *Default*); with no Default saved, it gets
+  back the levels from before an auto preset took over, so one track's
+  curve never carries on into the next. A track's own preset switches the
+  EQ on. The Presets menu is now Load, Save and Delete, as in Winamp, and
+  Reset redraws the sliders. The presets live in `eq-auto.txt` beside the
+  settings.
 - **Chroma**, a skin built on chromostereopsis: pure red and pure blue on
   black, so the red seems to float in front of the blue. The frame and the
   controls are red line-work; behind them a blue sunburst of rays and rings

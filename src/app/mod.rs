@@ -11,6 +11,7 @@
 //! main window carries everything attached to it, and a window that grows
 //! or shrinks pushes along those attached below it or to its right.
 
+mod auto_eq;
 mod dialogs;
 mod equalizer;
 mod info;
@@ -143,6 +144,8 @@ pub struct App {
 
     eq: EqSettings,
     eq_auto: bool,
+    /// Auto mode's per-track presets and Default.
+    auto_eq: auto_eq::AutoPresets,
 
     /// Logical size of the playlist window, which the user can resize.
     playlist_size: (u32, u32),
@@ -253,6 +256,7 @@ impl App {
             paused_since: None,
             eq: restored.eq,
             eq_auto: restored.eq_auto,
+            auto_eq: auto_eq::AutoPresets::load(settings::config_dir().as_deref()),
             playlist_size: playlist_window::snap_size(
                 restored.playlist_size.0 as i32,
                 restored.playlist_size.1 as i32,

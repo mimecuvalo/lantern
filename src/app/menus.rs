@@ -81,6 +81,10 @@ fn item(id: &str, text: &str) -> MenuItem {
     MenuItem::with_id(id, text, true, None)
 }
 
+fn item_if(id: &str, text: &str, enabled: bool) -> MenuItem {
+    MenuItem::with_id(id, text, enabled, None)
+}
+
 fn keyed(id: &str, text: &str, accelerator: &str) -> MenuItem {
     MenuItem::with_id(id, text, true, accelerator.parse::<Accelerator>().ok())
 }
@@ -175,18 +179,45 @@ impl App {
                     &item("exit", "Exit"),
                 ])?;
             }
+            // Winamp's: Load, Save and Delete, each covering the stock
+            // presets or files, the playing track's auto-load preset, and
+            // the Default that tracks without one get.
             MenuKind::Presets => {
+                let playing = self.auto_eq_key();
+                let has_own = playing.as_ref().is_some_and(|k| self.auto_eq.has_track(k));
+                let has_default = self.auto_eq.has_default();
                 let load = Submenu::new("Load", true);
                 for (i, preset) in eqf::builtin().iter().enumerate() {
                     load.append(&item(&format!("{BUILTIN_PRESET}{i}"), &preset.name))?;
                 }
-                load.append_items(&[&sep(), &item("eq_load", "From File…")])?;
-                menu.append_items(&[
-                    &load,
-                    &item("eq_save", "Save to File…"),
+                load.append_items(&[
                     &sep(),
-                    &item("eq_reset", "Reset"),
+                    &item_if("eq_load_default", "Default", has_default),
+                    &item("eq_load", "From File…"),
                 ])?;
+                let save = Submenu::with_items(
+                    "Save",
+                    true,
+                    &[
+                        &item_if(
+                            "eq_save_auto",
+                            "Auto-load Preset for This Track",
+                            playing.is_some(),
+                        ),
+                        &item("eq_save_default", "Default"),
+                        &sep(),
+                        &item("eq_save", "To File…"),
+                    ],
+                )?;
+                let delete = Submenu::with_items(
+                    "Delete",
+                    has_own || has_default,
+                    &[
+                        &item_if("eq_delete_auto", "Auto-load Preset for This Track", has_own),
+                        &item_if("eq_delete_default", "Default", has_default),
+                    ],
+                )?;
+                menu.append_items(&[&load, &save, &delete, &sep(), &item("eq_reset", "Reset")])?;
             }
             MenuKind::Sort => {
                 menu.append_items(&[
@@ -430,11 +461,19 @@ impl App {
             "exit" => self.quit_requested = true,
             "eq_load" => self.load_eq_preset(),
             "eq_save" => self.save_eq_preset(),
-            "eq_reset" => {
-                self.eq.preamp_db = 0.0;
-                self.eq.band_gains_db = [0.0; 10];
-                self.send(Command::SetEq(self.eq));
+            "eq_reset" => self.reset_eq(),
+            "eq_load_default" => {
+                if let Some(levels) = self.auto_eq.default_levels() {
+                    self.apply_eq_levels(levels);
+                }
             }
+            "eq_save_auto" => self.save_auto_eq(),
+            "eq_save_default" => {
+                let levels = super::auto_eq::Levels::of(&self.eq);
+                self.auto_eq.set_default(Some(levels));
+            }
+            "eq_delete_auto" => self.delete_auto_eq(),
+            "eq_delete_default" => self.auto_eq.set_default(None),
             "sort_title" => self.sort_playlist(SortBy::Title),
             "sort_file" => self.sort_playlist(SortBy::FileName),
             "sort_path" => self.sort_playlist(SortBy::Path),

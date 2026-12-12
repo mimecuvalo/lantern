@@ -301,6 +301,10 @@ impl App {
             }
             layout::SHUFFLE | layout::REPEAT => {
                 self.toggle(main, id);
+                // Shuffle on afresh deals a new order.
+                if id == layout::SHUFFLE {
+                    self.shuffle.reset();
+                }
                 // What follows the current track may have changed.
                 self.requeue();
             }
@@ -335,6 +339,9 @@ impl App {
                 // is Lantern's own: Winamp's is Alt+3, which works too.
                 "j" => self.open_jump(),
                 "i" => self.show_file_info(),
+                // Winamp's S and R toggle shuffle and repeat.
+                "s" => self.activate_main(layout::SHUFFLE),
+                "r" => self.activate_main(layout::REPEAT),
                 _ => {}
             },
             Key::Named(NamedKey::ArrowLeft) => self.seek_by(-SEEK_STEP_SECS),

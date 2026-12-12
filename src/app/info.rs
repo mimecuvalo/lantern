@@ -350,13 +350,16 @@ impl App {
         }
     }
 
-    /// File Info for the playlist's selected entry, or the one playing.
+    /// File Info for the playlist's selected entry, or the one playing —
+    /// always the one playing while the playlist is closed, where a
+    /// selection cannot be seen.
     pub(crate) fn show_file_info(&mut self) {
+        let shown = self.pane(PaneKind::Playlist).is_some_and(|p| p.visible);
         let path = self
             .playlist
             .entries()
             .iter()
-            .find(|e| e.selected)
+            .find(|e| shown && e.selected)
             .or_else(|| self.playlist.current().and_then(|i| self.playlist.get(i)))
             .map(|e| e.path.clone());
         if let Some(path) = path {

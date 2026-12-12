@@ -20,14 +20,14 @@ use super::{App, PaneKind};
 use crate::ui::blit::{self, Surface};
 use crate::ui::font::TextStyle;
 use crate::ui::gen_controls::rgb;
-use crate::ui::{hit_test, layout};
 
 /// How long the pointer rests before the tooltip shows.
 const DELAY: Duration = Duration::from_millis(500);
-/// How often the pointer is checked while the mini player is up: often
-/// while it rests there, less so while it is elsewhere.
+/// How often the pointer is checked while the mini player is up. The same
+/// whether or not it is there, so the delay is always the same: polled
+/// slower while away, the pointer's arrival was noticed up to that much
+/// late.
 const POLL: Duration = Duration::from_millis(100);
-const IDLE_POLL: Duration = Duration::from_millis(250);
 /// Text size, padding, the box's height and the widest its text grows, in
 /// logical pixels.
 const FONT_PX: f32 = 11.0;
@@ -39,14 +39,6 @@ const MAX_TEXT_W: f32 = 360.0;
 const CHEVRON: i32 = 5;
 /// Gap between the mini player and the chevron's tip.
 const GAP: f64 = 1.0;
-
-enum Pointer {
-    Away,
-    /// Over a button, the seek bar or another control.
-    OnControl,
-    /// Over the strip itself, where the title would be.
-    OnStrip,
-}
 
 #[derive(Default)]
 pub(super) struct Tooltip {
@@ -69,12 +61,7 @@ impl App {
 
     /// When next to check the pointer, if the mini player is up.
     pub(super) fn tooltip_due(&self, now: Instant) -> Option<Instant> {
-        let every = if self.tooltip.hover_since.is_some() {
-            POLL
-        } else {
-            IDLE_POLL
-        };
-        self.tooltip_watching().then(|| now + every)
+        self.tooltip_watching().then(|| now + POLL)
     }
 
     /// Show, move on or hide the tooltip for where the pointer is now.
@@ -87,26 +74,16 @@ impl App {
             self.hide_tooltip();
             return;
         }
-        let at = if self.tooltip_watching() {
-            self.pointer_on_main()
-        } else {
-            Pointer::Away
-        };
-        match at {
-            Pointer::Away => {
-                self.tooltip.suppressed = false;
-                self.tooltip.hover_since = None;
-                self.hide_tooltip();
-                return;
-            }
-            // Buttons and the seek bar are for using, not reading: the
-            // tooltip keeps out of their way, and the rest starts over.
-            Pointer::OnControl => {
-                self.tooltip.hover_since = None;
-                self.hide_tooltip();
-                return;
-            }
-            Pointer::OnStrip => {}
+        // Anywhere on the mini player, controls included. Its controls are
+        // thin, and telling them apart from the strip around them had the
+        // tooltip blinking off and on, its delay starting over, as the
+        // pointer crossed it; the tooltip shows beside the strip, so it is
+        // never in a control's way.
+        if !(self.tooltip_watching() && self.pointer_on_main()) {
+            self.tooltip.suppressed = false;
+            self.tooltip.hover_since = None;
+            self.hide_tooltip();
+            return;
         }
         let since = *self.tooltip.hover_since.get_or_insert(now);
         if self.tooltip.suppressed || now < since + DELAY {
@@ -129,26 +106,15 @@ impl App {
 
     /// Where the pointer is, read from the screen: an inactive app gets no
     /// mouse-moved events, so the pane's own cursor would be stale.
-    fn pointer_on_main(&self) -> Pointer {
+    fn pointer_on_main(&self) -> bool {
         #[cfg(target_os = "macos")]
         let at = crate::platform::macos::cursor_position();
         #[cfg(not(target_os = "macos"))]
         let at: Option<(f64, f64)> = None;
-        let (Some((x, y)), Some(r), Some(pane)) =
-            (at, self.rect(PaneKind::Main), self.pane(PaneKind::Main))
-        else {
-            return Pointer::Away;
+        let (Some((x, y)), Some(r)) = (at, self.rect(PaneKind::Main)) else {
+            return false;
         };
-        if !(x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) {
-            return Pointer::Away;
-        }
-        // Screen points to skin pixels: double size makes each two.
-        let factor = r.w / f64::from(self.logical_size(PaneKind::Main).0);
-        let local = |v: f64| (v / factor.max(1.0)).floor() as i32;
-        match hit_test(&pane.widgets, local(x - r.x), local(y - r.y)) {
-            None | Some(layout::TITLE_DRAG) => Pointer::OnStrip,
-            Some(_) => Pointer::OnControl,
-        }
+        x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h
     }
 
     fn hide_tooltip(&mut self) {

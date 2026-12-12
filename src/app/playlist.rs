@@ -190,17 +190,38 @@ impl App {
         (x % n.max(1) as u64) as usize
     }
 
+    /// The entry after the current one (`forward`) or before it: in the
+    /// playlist's order, or shuffle's.
+    fn neighbour(&mut self, forward: bool) -> Option<usize> {
+        let repeat = self.repeat_on();
+        if !self.shuffle_on() {
+            return if forward {
+                self.playlist.next(repeat, None)
+            } else {
+                self.playlist.previous(repeat)
+            };
+        }
+        let keys: Vec<_> = self
+            .playlist
+            .entries()
+            .iter()
+            .map(super::shuffle::key)
+            .collect();
+        let current = self.playlist.current();
+        let mut order = std::mem::take(&mut self.shuffle);
+        let mut random = |n| self.random_below(n);
+        let found = if forward {
+            order.next(&keys, current, repeat, &mut random)
+        } else {
+            order.previous(&keys, current, repeat, &mut random)
+        };
+        self.shuffle = order;
+        found
+    }
+
     /// What should play after the current entry.
     fn following(&mut self) -> Option<usize> {
-        let repeat = self.repeat_on();
-        if self.shuffle_on() {
-            let n = self.playlist.len();
-            let pick = self.random_below(n.saturating_sub(1).max(1));
-            let mut rng = move |_| pick;
-            self.playlist.next(repeat, Some(&mut rng))
-        } else {
-            self.playlist.next(repeat, None)
-        }
+        self.neighbour(true)
     }
 
     /// Tell the engine what follows the current entry, so it can join it
@@ -229,12 +250,9 @@ impl App {
     /// Previous (-1) or next (+1). Playing carries on into the new entry;
     /// stopped just moves the cursor, as in Winamp.
     pub(crate) fn skip(&mut self, forward: bool) {
-        let target = if forward {
-            self.following()
-        } else {
-            self.playlist.previous(self.repeat_on())
+        let Some(i) = self.neighbour(forward) else {
+            return;
         };
-        let Some(i) = target else { return };
         if self.playback() == Playback::Stopped {
             self.playlist.set_current(Some(i));
             self.request_redraw(PaneKind::Playlist);

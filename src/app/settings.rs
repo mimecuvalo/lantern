@@ -34,6 +34,9 @@ pub struct Settings {
     pub analyser_on: bool,
     pub doubled: bool,
     pub always_on_top: bool,
+    /// A notification as each track starts, while Lantern is in the
+    /// background.
+    pub notify: bool,
     pub skin: Option<PathBuf>,
     pub main: WindowPlace,
     pub equalizer: WindowPlace,
@@ -68,6 +71,7 @@ impl Default for Settings {
             analyser_on: true,
             doubled: false,
             always_on_top: false,
+            notify: true,
             skin: None,
             main: shown,
             equalizer: shown,
@@ -100,6 +104,7 @@ impl Settings {
         kv("analyser", self.analyser_on.to_string());
         kv("double_size", self.doubled.to_string());
         kv("always_on_top", self.always_on_top.to_string());
+        kv("notifications", self.notify.to_string());
         if let Some(skin) = &self.skin {
             kv("skin", skin.to_string_lossy().into_owned());
         }
@@ -182,6 +187,7 @@ impl Settings {
             "analyser" => set(&mut self.analyser_on, v),
             "double_size" => set(&mut self.doubled, v),
             "always_on_top" => set(&mut self.always_on_top, v),
+            "notifications" => set(&mut self.notify, v),
             "skin" => self.skin = Some(PathBuf::from(v)),
             "playlist.size" => {
                 if let Some(size) = pair(v) {
@@ -312,6 +318,7 @@ mod tests {
             balance: -0.25,
             shuffle: true,
             doubled: true,
+            notify: false,
             skin: Some(PathBuf::from("/skins/My Skin.wsz")),
             playlist_size: (325, 290),
             current: Some(7),

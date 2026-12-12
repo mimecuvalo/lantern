@@ -12,6 +12,19 @@ the project, kept here because the git history itself was then cleared.
 
 ### Added
 
+- **Track notifications** (on by default; Options → Track Notifications):
+  as each track starts while Lantern is in the background, a notification
+  with its title, artist and cover art, replacing the last one rather than
+  piling up. macOS asks for leave once, the first time Lantern.app starts. Lantern.app
+  only (`scripts/bundle-app.sh --open`), like Apple Music import.
+- **Cover art in Now Playing**: the track's own, from its tags or an image
+  beside it (`cover.jpg`, `folder.png` and the like). A track without any
+  shows Lantern's lantern, cropped to fill the square, where macOS showed
+  the app icon small inside its margin. Art is read from disk only; nothing
+  is fetched online.
+- **S and R toggle shuffle and repeat**, Winamp's keys.
+- **⌘A selects all of a text field**: Jump to File's search, a playlist's
+  name while renaming, File Info's fields.
 - **Lantern's skins built in**: all seven — Night, Fireflies, Aurora, Dusk,
   Cave, Temple and Chroma — are compiled into the app, so every copy has
   them, and a **Skins** submenu (main menu and File menu) switches between
@@ -168,6 +181,22 @@ the project, kept here because the git history itself was then cleared.
   seven-milestone plan starting from an end-to-end vertical slice.
 
 ### Changed
+
+- **Shuffle plays an order**: every track once before any repeats, and
+  Previous walks back through what played, so Next then Previous returns to
+  the same track. The order survives sorting and editing the playlist; new
+  tracks are dealt in among those still to come, and a track picked by hand
+  plays on without skipping any. Without Repeat, shuffle stops once all have
+  played (it used to go on picking at random forever); with it, a new order
+  is dealt.
+- **I shows the playing track's info while the playlist is closed**, rather
+  than a selection there that cannot be seen.
+- **The mini player's tooltip shows anywhere on it**, buttons included, after
+  the same half second every time. Its thin controls had it blinking off and
+  on as the pointer crossed them, and the delay varied by up to a quarter
+  second.
+- **Unshading near the bottom of the screen grows upwards**, as does any
+  window that would otherwise grow off it.
 
 - **Renamed to Lantern** (formerly Wamp). Settings move to
   `~/Library/Application Support/Lantern`; the old folder is read until

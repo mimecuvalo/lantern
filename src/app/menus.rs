@@ -161,6 +161,7 @@ impl App {
                         &check("double", "Double Size", self.doubled),
                         &check("remaining", "Time Remaining", self.show_remaining),
                         &check("vis", "Spectrum Analyser", self.analyser_on),
+                        &check("notify", "Track Notifications", self.notify),
                     ],
                 )?;
                 let windows = Submenu::with_items(
@@ -412,6 +413,7 @@ impl App {
             "double" => self.activate_main(layout::CLUTTER_D),
             "remaining" => self.show_remaining = !self.show_remaining,
             "vis" => self.analyser_on = !self.analyser_on,
+            "notify" => self.toggle_notifications(),
             "show_eq" => self.activate_main(layout::EQ_TOGGLE),
             "show_pl" => self.activate_main(layout::PL_TOGGLE),
             "show_lib" => self.toggle_library(),

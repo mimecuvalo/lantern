@@ -1,8 +1,8 @@
 //! A one-line text field's editing: the search box, a playlist's name
 //! while it is renamed. Characters go in at the caret; the usual keys move
 //! it and delete; with Shift they select. Typing or deleting replaces the
-//! selection; ⌘C, ⌘X and ⌘V copy, cut and paste; ⌘⌫ deletes back to the
-//! start.
+//! selection; ⌘A selects it all; ⌘C, ⌘X and ⌘V copy, cut and paste; ⌘⌫
+//! deletes back to the start.
 
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 
@@ -113,6 +113,10 @@ impl TextEdit {
         }
         if m.super_key() {
             return match key {
+                Key::Character(c) if c.eq_ignore_ascii_case("a") => {
+                    self.select_all();
+                    Edit::Moved
+                }
                 Key::Character(c) if c.eq_ignore_ascii_case("v") => {
                     #[cfg(target_os = "macos")]
                     if let Some(paste) = crate::platform::macos::clipboard_text() {
@@ -277,6 +281,17 @@ mod tests {
         e.move_to(4, true);
         assert_eq!(e.key(&named(NamedKey::Delete), None, none), Edit::Changed);
         assert_eq!(e.text, "rox");
+    }
+
+    #[test]
+    fn command_a_selects_everything() {
+        let mut e = TextEdit::default();
+        typed(&mut e, "hot rock");
+        let a = Key::Character("a".into());
+        assert_eq!(e.key(&a, Some("a"), ModifiersState::SUPER), Edit::Moved);
+        assert_eq!(e.selection(), Some((0, 8)));
+        typed(&mut e, "x");
+        assert_eq!(e.text, "x");
     }
 
     #[test]

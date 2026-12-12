@@ -1,5 +1,5 @@
-//! macOS integration: shaped windows, context menus, media keys and Now
-//! Playing.
+//! macOS integration: shaped windows, context menus, media keys, Now
+//! Playing and notifications.
 //!
 //! Media keys go via `MPRemoteCommandCenter` and `MPNowPlayingInfoCenter`
 //! through objc2 — deliberately not a `CGEventTap`, which would demand
@@ -223,6 +223,8 @@ pub struct NowPlaying {
     pub duration_secs: Option<f64>,
     pub elapsed_secs: f64,
     pub playing: bool,
+    /// Cover art, as JPEG or PNG bytes.
+    pub artwork: Option<std::sync::Arc<[u8]>>,
 }
 
 /// The system's remote-control hooks. Handlers run on the main thread;
@@ -231,7 +233,13 @@ pub struct MediaRemote {
     commands: std::sync::mpsc::Receiver<MediaCommand>,
     /// Handler registrations, kept alive for as long as this is.
     _targets: Vec<Retained<AnyObject>>,
+    /// The artwork last published, by the bytes it came from: Now Playing
+    /// is republished on every pause and seek, the art much more rarely.
+    artwork: std::cell::RefCell<Option<Artwork>>,
 }
+
+/// Image bytes, and the `MPMediaItemArtwork` made of them.
+type Artwork = (std::sync::Arc<[u8]>, Retained<AnyObject>);
 
 impl MediaRemote {
     pub fn install(wake: impl Fn() + Send + Sync + 'static) -> Self {
@@ -300,7 +308,22 @@ impl MediaRemote {
         Self {
             commands,
             _targets: targets,
+            artwork: std::cell::RefCell::new(None),
         }
+    }
+
+    /// An `MPMediaItemArtwork` for image bytes, reused while they are the
+    /// same.
+    fn artwork(&self, bytes: &std::sync::Arc<[u8]>) -> Option<Retained<AnyObject>> {
+        let mut cache = self.artwork.borrow_mut();
+        if let Some((b, art)) = cache.as_ref()
+            && std::sync::Arc::ptr_eq(b, bytes)
+        {
+            return Some(art.clone());
+        }
+        let art = media_artwork(bytes)?;
+        *cache = Some((std::sync::Arc::clone(bytes), art.clone()));
+        Some(art)
     }
 
     /// Commands received since the last call. Never blocks.
@@ -314,8 +337,8 @@ impl MediaRemote {
     pub fn publish(&self, now: Option<&NowPlaying>) {
         use objc2_foundation::{NSDictionary, NSNumber, NSString};
         use objc2_media_player::{
-            MPMediaItemPropertyArtist, MPMediaItemPropertyPlaybackDuration,
-            MPMediaItemPropertyTitle, MPNowPlayingInfoCenter,
+            MPMediaItemPropertyArtist, MPMediaItemPropertyArtwork,
+            MPMediaItemPropertyPlaybackDuration, MPMediaItemPropertyTitle, MPNowPlayingInfoCenter,
             MPNowPlayingInfoPropertyElapsedPlaybackTime, MPNowPlayingInfoPropertyPlaybackRate,
             MPNowPlayingPlaybackState,
         };
@@ -351,6 +374,10 @@ impl MediaRemote {
             keys.push(MPNowPlayingInfoPropertyPlaybackRate);
             let rate = if now.playing { 1.0 } else { 0.0 };
             values.push(number(NSNumber::numberWithDouble(rate)));
+            if let Some(art) = now.artwork.as_ref().and_then(|b| self.artwork(b)) {
+                keys.push(MPMediaItemPropertyArtwork);
+                values.push(art);
+            }
         }
         let refs: Vec<&AnyObject> = values.iter().map(|v| &**v).collect();
         let info = NSDictionary::from_slices(&keys, &refs);
@@ -366,6 +393,135 @@ impl MediaRemote {
             center.setPlaybackState(state);
         }
     }
+}
+
+/// An `NSImage` from JPEG or PNG bytes; `None` if AppKit cannot read them.
+fn ns_image(bytes: &[u8]) -> Option<Retained<AnyObject>> {
+    use objc2::rc::Allocated;
+    use objc2_foundation::NSData;
+    let class = objc2::runtime::AnyClass::get(c"NSImage")?;
+    let data = NSData::with_bytes(bytes);
+    // SAFETY: NSImage's documented `alloc` and `initWithData:`, which
+    // returns nil for data it cannot read.
+    unsafe {
+        let alloc: Allocated<AnyObject> = msg_send![class, alloc];
+        msg_send![alloc, initWithData: &*data]
+    }
+}
+
+/// Now Playing's artwork for image bytes: an `MPMediaItemArtwork` that
+/// hands the system the one image at whatever size it asks for, which
+/// scales it to fit.
+fn media_artwork(bytes: &[u8]) -> Option<Retained<AnyObject>> {
+    use objc2::rc::Allocated;
+    use objc2_foundation::NSSize;
+    let image = ns_image(bytes)?;
+    let class = objc2::runtime::AnyClass::get(c"MPMediaItemArtwork")?;
+    // SAFETY: NSImage's documented `size`.
+    let size: NSSize = unsafe { msg_send![&*image, size] };
+    let held = image.clone();
+    // The block keeps the image alive, so the pointer it returns stays
+    // valid for as long as the system holds the artwork.
+    let handler = block2::RcBlock::new(move |_: NSSize| -> *mut AnyObject {
+        Retained::as_ptr(&held).cast_mut()
+    });
+    // SAFETY: MPMediaItemArtwork's documented `alloc` and
+    // `initWithBoundsSize:requestHandler:`, whose handler takes a CGSize and
+    // returns an NSImage; the artwork copies the block.
+    unsafe {
+        let alloc: Allocated<AnyObject> = msg_send![class, alloc];
+        msg_send![alloc, initWithBoundsSize: size, requestHandler: &*handler]
+    }
+}
+
+/// Whether Lantern runs as an app, with a bundle identifier. Notifications,
+/// like the Apple Music library, answer only then; UserNotifications throws
+/// an exception at a bare executable.
+fn in_app_bundle() -> bool {
+    use objc2_foundation::NSBundle;
+    NSBundle::mainBundle().bundleIdentifier().is_some()
+}
+
+/// Ask once for leave to show notifications; the system remembers the
+/// answer and asks no more. Does nothing outside Lantern.app.
+pub fn request_notifications() {
+    use objc2::runtime::Bool;
+    use objc2_foundation::NSError;
+    use objc2_user_notifications::{UNAuthorizationOptions, UNUserNotificationCenter};
+    if !in_app_bundle() {
+        return;
+    }
+    let center = UNUserNotificationCenter::currentNotificationCenter();
+    let done = block2::RcBlock::new(|_granted: Bool, _error: *mut NSError| {});
+    center.requestAuthorizationWithOptions_completionHandler(UNAuthorizationOptions::Alert, &done);
+}
+
+/// A track-change notification.
+pub struct Notice<'a> {
+    pub title: &'a str,
+    pub subtitle: Option<&'a str>,
+    /// Cover art, as JPEG or PNG bytes, shown beside the text.
+    pub artwork: Option<&'a [u8]>,
+}
+
+/// Show `notice`, in place of the last one: one notification for what is
+/// playing, not a pile of them. The system shows it only while Lantern is
+/// not the active app, and only if allowed. Does nothing outside
+/// Lantern.app.
+pub fn notify(notice: &Notice<'_>) {
+    use objc2_foundation::{NSArray, NSString, NSURL};
+    use objc2_user_notifications::{
+        UNMutableNotificationContent, UNNotificationAttachment, UNNotificationRequest,
+        UNUserNotificationCenter,
+    };
+    if !in_app_bundle() {
+        return;
+    }
+    let content = UNMutableNotificationContent::new();
+    content.setTitle(&NSString::from_str(notice.title));
+    if let Some(subtitle) = notice.subtitle {
+        content.setSubtitle(&NSString::from_str(subtitle));
+    }
+    // An attachment comes from a file, which the system moves into its own
+    // store: a fresh one each time.
+    if let Some(bytes) = notice.artwork {
+        let ext = if bytes.starts_with(b"\x89PNG") {
+            "png"
+        } else {
+            "jpg"
+        };
+        let file = std::env::temp_dir().join(format!(
+            "lantern-art-{}-{}.{ext}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos())
+        ));
+        if std::fs::write(&file, bytes).is_ok() {
+            let url = NSURL::fileURLWithPath(&NSString::from_str(&file.to_string_lossy()));
+            let id = NSString::from_str("art");
+            // SAFETY: no options dictionary, so no generic to get wrong.
+            match unsafe {
+                UNNotificationAttachment::attachmentWithIdentifier_URL_options_error(
+                    &id, &url, None,
+                )
+            } {
+                Ok(attachment) => {
+                    content.setAttachments(&NSArray::from_retained_slice(&[attachment]))
+                }
+                Err(_) => {
+                    let _ = std::fs::remove_file(&file);
+                }
+            }
+        }
+    }
+    let request = UNNotificationRequest::requestWithIdentifier_content_trigger(
+        &NSString::from_str("now-playing"),
+        &content,
+        None,
+    );
+    UNUserNotificationCenter::currentNotificationCenter()
+        .addNotificationRequest_withCompletionHandler(&request, None);
 }
 
 fn number(n: Retained<objc2_foundation::NSNumber>) -> Retained<AnyObject> {
@@ -501,5 +657,22 @@ fn screen_rects(visible: bool) -> Vec<(f64, f64, f64, f64)> {
                 (r.origin.x, top, r.size.width, r.size.height)
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn now_playing_artwork_from_image_bytes() {
+        let png = include_bytes!("../../macos/NowPlaying.png");
+        let art = media_artwork(png).expect("artwork from a PNG");
+        // Ask for the image, as the system does.
+        let size = objc2_foundation::NSSize::new(64.0, 64.0);
+        // SAFETY: MPMediaItemArtwork's documented `imageWithSize:`.
+        let image: Option<Retained<AnyObject>> = unsafe { msg_send![&*art, imageWithSize: size] };
+        assert!(image.is_some());
+        assert!(media_artwork(b"not an image").is_none());
     }
 }

@@ -10,6 +10,11 @@
 //! sets an icon that doesn't fill that shape, as stepped pixel corners
 //! don't, small on a grey plate.
 //!
+//! It also writes `macos/NowPlaying.png`, the art Now Playing shows for a
+//! track without its own: the same drawing cropped to its sky, with no
+//! margin and square corners, since Now Playing frames art itself and
+//! showed the icon, margin and all, small in its square.
+//!
 //! Output is deterministic. With `--preview <dir>`, it also writes the
 //! sizes there as PNGs.
 //!
@@ -109,8 +114,8 @@ const SMALL_HURRICANE: [&str; 11] = [
 ];
 
 /// The 32-cell drawing, from 32px up.
-fn big() -> Grid {
-    let mut g = night_sky(32, 3, 28);
+fn big(rim: bool) -> Grid {
+    let mut g = night_sky(32, 3, 28, rim);
     for (x, y) in [(5, 15), (27, 13), (7, 26), (24, 26)] {
         g.set(x, y, STAR);
     }
@@ -125,7 +130,7 @@ fn big() -> Grid {
 
 /// The 16-cell drawing, for 16px.
 fn small() -> Grid {
-    let mut g = night_sky(16, 1, 14);
+    let mut g = night_sky(16, 1, 14, true);
     g.set(2, 4, STAR);
     g.set(13, 3, STAR);
     g.art(3, 2, &SMALL_HURRICANE);
@@ -135,8 +140,8 @@ fn small() -> Grid {
 /// Night's sky in the square from `lo` to `hi`, a little past the icon
 /// grid's so the mask cuts it: bands from near-black at the top to deep
 /// blue below, blended with the dither as the skin's own is, and a faint
-/// rim of light along the top.
-fn night_sky(n: i32, lo: i32, hi: i32) -> Grid {
+/// rim of light along the top, if `rim`.
+fn night_sky(n: i32, lo: i32, hi: i32, rim: bool) -> Grid {
     let mut g = Grid::new(n);
     g.square(lo, hi);
     for y in lo..=hi {
@@ -150,7 +155,7 @@ fn night_sky(n: i32, lo: i32, hi: i32) -> Grid {
             g.set(x, y, [S0, S1, S2, S3][band.min(3)]);
         }
     }
-    for x in lo + 1..hi {
+    for x in (lo + 1..hi).filter(|_| rim) {
         g.tint(x, lo, RIM, 0.35);
     }
     g
@@ -260,10 +265,19 @@ fn render(size: u32) -> RgbaImage {
     let mut img = if size < 32 {
         small().scaled(size)
     } else {
-        big().scaled(size)
+        big(true).scaled(size)
     };
     mask(&mut img);
     img
+}
+
+/// Now Playing's fallback art: the big drawing's sky square, cells 3 to 28,
+/// at 20 pixels a cell — without the rim of light along its top, which the
+/// icon's mask all but hides and which, uncut, stopped short of the corners.
+fn now_playing() -> RgbaImage {
+    const CELL: u32 = 20;
+    let img = big(false).scaled(32 * CELL);
+    imageops::crop_imm(&img, 3 * CELL, 3 * CELL, 26 * CELL, 26 * CELL).to_image()
 }
 
 /// Cut `img` to the macOS icon grid's rounded square: 824 of 1024 wide,
@@ -341,6 +355,9 @@ fn main() -> anyhow::Result<()> {
     // For the README.
     let out = root.join("macos/AppIcon.png");
     std::fs::write(&out, png(&render(256))?)?;
+    println!("wrote {}", out.display());
+    let out = root.join("macos/NowPlaying.png");
+    std::fs::write(&out, png(&now_playing())?)?;
     println!("wrote {}", out.display());
     Ok(())
 }

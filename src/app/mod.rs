@@ -23,6 +23,7 @@ mod menus;
 mod player;
 mod playlist;
 pub mod settings;
+mod shuffle;
 pub mod skins;
 mod snap;
 mod tags;
@@ -124,6 +125,8 @@ pub struct App {
     font: Option<TextFont>,
     tags: tags::TagLoader,
     rng: u64,
+    /// The order shuffle plays in.
+    shuffle: shuffle::Shuffle,
     /// The playing second the playlist last drew, so its mini time repaints
     /// once a second rather than every frame.
     pl_drawn_second: Option<u64>,
@@ -135,6 +138,10 @@ pub struct App {
     /// Where the position slider is being dragged to, before release seeks.
     scrub: Option<f32>,
     show_remaining: bool,
+    /// Track-change notifications.
+    notify: bool,
+    /// The playing track's cover art.
+    art: media::Art,
     analyser_on: bool,
     /// Double-size mode: main and EQ windows at 2x logical size.
     doubled: bool,
@@ -243,6 +250,7 @@ impl App {
             font: TextFont::load(&font_name),
             tags: tags::TagLoader::new(),
             rng: seed,
+            shuffle: shuffle::Shuffle::default(),
             pl_drawn_second: None,
             info: None,
             modifiers: ModifiersState::default(),
@@ -250,6 +258,8 @@ impl App {
             balance: restored.balance,
             scrub: None,
             show_remaining: restored.show_remaining,
+            notify: restored.notify,
+            art: media::Art::default(),
             analyser_on: restored.analyser_on,
             doubled: restored.doubled,
             marquee: Marquee::new(Instant::now()),
@@ -338,6 +348,7 @@ impl App {
             shuffle: widget_on(PaneKind::Main, layout::SHUFFLE),
             repeat: widget_on(PaneKind::Main, layout::REPEAT),
             show_remaining: self.show_remaining,
+            notify: self.notify,
             analyser_on: self.analyser_on,
             doubled: self.doubled,
             always_on_top: widget_on(PaneKind::Main, layout::CLUTTER_A),
@@ -447,7 +458,8 @@ impl App {
 
     /// Size the window to its logical size, doubled where double size
     /// applies. Windows attached below it or to its right move with its
-    /// bottom and right edges.
+    /// bottom and right edges. A window that would grow past the bottom of
+    /// the screen — unshaded down there — grows upwards instead.
     fn apply_size(&self, kind: PaneKind) {
         let (w, h) = self.logical_size(kind);
         let factor = if self.doubled && kind.doubles() {
@@ -466,7 +478,16 @@ impl App {
         let Some(i) = kinds.iter().position(|&k| k == kind) else {
             return;
         };
-        let new = snap::Rect::new(rects[i].x, rects[i].y, w, h);
+        let old = rects[i];
+        let mut y = old.y;
+        if h > old.h
+            && let Some((top, bottom)) = screen_span(old)
+            && y + h > bottom
+        {
+            y = (bottom - h).max(top).min(old.y);
+            self.place(kind, old.x, y);
+        }
+        let new = snap::Rect::new(old.x, y, w, h);
         for (j, dx, dy) in snap::follow_resize(i, new, &rects) {
             self.place(kinds[j], rects[j].x + dx, rects[j].y + dy);
         }
@@ -1356,5 +1377,23 @@ impl ApplicationHandler for App {
 
             _ => {}
         }
+    }
+}
+
+/// The usable top and bottom of the screen `r` starts on — without the
+/// menu bar and Dock — in logical points.
+fn screen_span(r: snap::Rect) -> Option<(f64, f64)> {
+    #[cfg(target_os = "macos")]
+    {
+        let cx = r.x + r.w / 2.0;
+        crate::platform::macos::visible_screen_rects()
+            .into_iter()
+            .find(|s| cx >= s.0 && cx < s.0 + s.2 && r.y >= s.1 && r.y < s.1 + s.3)
+            .map(|s| (s.1, s.1 + s.3))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = r;
+        None
     }
 }
